@@ -1,5 +1,5 @@
 import api from './api';
-import { Lead, LeadFormData, LeadsResponse } from '../types';
+import type { Lead, LeadFormData, LeadsResponse } from '../types';
 
 export const getLeads = async (page: number, search: string): Promise<LeadsResponse> => {
   const response = await api.get(`/leads?page=${page}&search=${search}`);

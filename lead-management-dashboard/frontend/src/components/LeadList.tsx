@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useEffect, useState, useContext } from 'react';
 import { getLeads, deleteLead, exportLeadsCSV, createLead, updateLead } from '../services/leadService';
 import { useDebounce } from '../hooks/useDebounce';
 import { AuthContext } from '../context/AuthContext';
-import { Lead, LeadFormData } from '../types';
+import type { Lead, LeadFormData } from '../types';
 
 const LeadList: React.FC = () => {
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -21,18 +21,9 @@ const LeadList: React.FC = () => {
     source: 'Website',
   });
 
-  // Reset page when search changes
-  useEffect(() => {
-    setPage(1);
-  }, [debouncedSearch]);
-
-  useEffect(() => {
-    fetchLeads();
-  }, [page, debouncedSearch]);
-
-  const fetchLeads = async () => {
+  const reloadLeads = async (currentPage: number = page, currentSearch: string = debouncedSearch) => {
     try {
-      const data = await getLeads(page, debouncedSearch);
+      const data = await getLeads(currentPage, currentSearch);
       setLeads(data.leads);
       setTotalPages(data.pages);
     } catch (error) {
@@ -40,11 +31,38 @@ const LeadList: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    let isActive = true;
+
+    const loadLeads = async () => {
+      try {
+        const data = await getLeads(page, debouncedSearch);
+
+        if (!isActive) {
+          return;
+        }
+
+        setLeads(data.leads);
+        setTotalPages(data.pages);
+      } catch (error) {
+        if (isActive) {
+          console.error('Failed to fetch leads', error);
+        }
+      }
+    };
+
+    void loadLeads();
+
+    return () => {
+      isActive = false;
+    };
+  }, [page, debouncedSearch]);
+
   const handleDelete = async (id: string) => {
     if (window.confirm('Are you sure?')) {
       try {
         await deleteLead(id);
-        fetchLeads();
+        await reloadLeads();
       } catch (error) {
         console.error('Failed to delete lead', error);
       }
@@ -101,7 +119,7 @@ const LeadList: React.FC = () => {
         await createLead(formData);
       }
       closeModal();
-      fetchLeads();
+      await reloadLeads();
     } catch (error) {
       console.error('Failed to save lead', error);
     }
@@ -116,7 +134,10 @@ const LeadList: React.FC = () => {
             type="text"
             placeholder="Search Name or Email..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             className="border p-2 rounded"
           />
           {role === 'Admin' || role === 'Sales User' ? (
